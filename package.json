@@ -2,7 +2,7 @@
   "name": "esp-board-toolbar",
   "displayName": "ESP Board Toolbar",
   "description": "Build, Flash, and Monitor ESP32 boards from a bottom toolbar panel",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "publisher": "steve",
   "icon": "icon.png",
   "repository": {

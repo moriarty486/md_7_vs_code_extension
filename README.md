@@ -20,6 +20,9 @@ VS Code extension providing a bottom panel toolbar for ESP32 development:
 
 ## Requirements
 
-- ESP-IDF installed and `IDF_PATH` environment variable set
+- ESP-IDF installed. It is auto-detected from a self-contained local env
+  (e.g. `~/Documents/GitHub/esp-idf-env`), the `IDF_PATH` variable, or
+  `~/.espressif`. Override with the `espBoardToolbar.idfPath` and
+  `espBoardToolbar.idfToolsPath` settings.
 - Python 3 with `idf.py` available
 - USB serial drivers for your ESP32 boards

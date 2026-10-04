@@ -875,6 +875,14 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
                                     if (fs.existsSync(subBinPath)) {
                                         env.PATH = `${subBinPath}:${env.PATH || ''}`;
                                     }
+                                    // Pattern 4: macOS app bundle — tool/version/App.app/Contents/bin/
+                                    // e.g. cmake/3.30.2/CMake.app/Contents/bin/
+                                    if (subDir.name.endsWith('.app')) {
+                                        const appBinPath = path.join(vPath, subDir.name, 'Contents', 'bin');
+                                        if (fs.existsSync(appBinPath)) {
+                                            env.PATH = `${appBinPath}:${env.PATH || ''}`;
+                                        }
+                                    }
                                 }
                             }
                         } catch { /* ignore */ }
