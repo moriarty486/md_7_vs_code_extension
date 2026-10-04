@@ -2,7 +2,7 @@
   "name": "esp-board-toolbar",
   "displayName": "ESP Board Toolbar",
   "description": "Build, Flash, and Monitor ESP32 boards from a bottom toolbar panel",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "publisher": "steve",
   "icon": "icon.png",
   "repository": {
@@ -287,13 +287,13 @@
         },
         "espBoardToolbar.idfPath": {
           "type": "string",
-          "default": "",
+          "default": "/Users/steve/Documents/GitHub/esp-idf-env/esp-idf",
           "description": "Path to ESP-IDF installation (auto-detected if empty)"
         },
         "espBoardToolbar.idfToolsPath": {
           "type": "string",
-          "default": "",
-          "description": "Path to ESP-IDF tools (.espressif)"
+          "default": "/Users/steve/Documents/GitHub/esp-idf-env/tools",
+          "description": "Path to ESP-IDF tools (contains python_env/ and toolchains)"
         },
         "espBoardToolbar.pythonPath": {
           "type": "string",

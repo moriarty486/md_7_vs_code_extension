@@ -17,6 +17,8 @@ export interface BoardConfig {
 export class BoardManager {
     private context: vscode.ExtensionContext;
     private boardsKey = 'espBoardToolbar.boards';
+    /** Self-contained local ESP-IDF env discovered at runtime (idf clone + sibling tools/) */
+    private localIdfEnv?: { idfPath: string; toolsPath?: string };
 
     constructor(context: vscode.ExtensionContext) {
         this.context = context;
@@ -512,9 +514,9 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
         }
 
         // Try to find the absolute Python from IDF tools
-        // Checks the .espressif python_env directory (standard IDF tools installer layout)
+        // Checks the python_env directory (standard IDF tools installer layout)
         const home = process.env.HOME || os.homedir();
-        const toolsPath = config.get<string>('espBoardToolbar.idfToolsPath') || path.join(home, '.espressif');
+        const toolsPath = this.getToolsPath(this.localIdfEnv?.idfPath) || path.join(home, '.espressif');
         const pythonEnvDir = path.join(toolsPath, 'python_env');
         if (fs.existsSync(pythonEnvDir)) {
             try {
@@ -537,6 +539,63 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
         return 'python3';
     }
 
+    /**
+     * Look for a self-contained ESP-IDF env: a directory containing an `esp-idf`
+     * clone (with tools/idf.py) and, optionally, a sibling `tools/` dir holding
+     * python_env + toolchains. Searches common developer locations such as
+     * ~/Documents/GitHub/esp-idf-env.
+     */
+    private findLocalIdfEnv(): { idfPath: string; toolsPath?: string } | undefined {
+        const home = process.env.HOME || os.homedir();
+        const parents = [
+            path.join(home, 'Documents', 'GitHub'),
+            path.join(home, 'Documents'),
+            home,
+        ];
+        const seen = new Set<string>();
+        for (const parent of parents) {
+            let entries: fs.Dirent[];
+            try {
+                entries = fs.readdirSync(parent, { withFileTypes: true });
+            } catch { continue; }
+            for (const entry of entries) {
+                if (!entry.isDirectory()) { continue; }
+                const idfPath = path.join(parent, entry.name, 'esp-idf');
+                if (seen.has(idfPath)) { continue; }
+                seen.add(idfPath);
+                if (!fs.existsSync(path.join(idfPath, 'tools', 'idf.py'))) { continue; }
+                const toolsPath = path.join(parent, entry.name, 'tools');
+                return { idfPath, toolsPath: fs.existsSync(toolsPath) ? toolsPath : undefined };
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * Resolve the IDF tools directory (IDF_TOOLS_PATH).
+     * Order: explicit setting → discovered local env → sibling `tools/` next to
+     * the IDF clone → ~/.espressif.
+     */
+    private getToolsPath(idfPath?: string): string | undefined {
+        const config = vscode.workspace.getConfiguration();
+        const configured = config.get<string>('espBoardToolbar.idfToolsPath');
+        if (configured && fs.existsSync(configured)) {
+            return configured;
+        }
+        const home = process.env.HOME || os.homedir();
+        const candidates = [
+            this.localIdfEnv?.toolsPath,
+            idfPath ? path.join(path.dirname(idfPath), 'tools') : undefined,
+            path.join(home, '.espressif'),
+        ];
+        for (const candidate of candidates) {
+            if (candidate && (fs.existsSync(path.join(candidate, 'python_env')) || fs.existsSync(path.join(candidate, 'tools')))) {
+                return candidate;
+            }
+        }
+        return undefined;
+    }
+
     async getIdfPath(): Promise<string | undefined> {
         // 1. Check VS Code setting first
         const config = vscode.workspace.getConfiguration();
@@ -550,15 +609,22 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
             return process.env.IDF_PATH;
         }
 
-        // 3. Try shell-based detection — source the user's shell rc file and echo IDF_PATH
+        // 3. Look for a self-contained local env (e.g. ~/Documents/GitHub/esp-idf-env)
+        const localEnv = this.findLocalIdfEnv();
+        if (localEnv) {
+            this.localIdfEnv = localEnv;
+            return localEnv.idfPath;
+        }
+
+        // 4. Try shell-based detection — source the user's shell rc file and echo IDF_PATH
         const shellIdf = await this.detectIdfFromShell();
         if (shellIdf) { return shellIdf; }
 
-        // 4. Try which idf.py and derive path
+        // 5. Try which idf.py and derive path
         const whichIdf = await this.detectIdfFromWhich();
         if (whichIdf) { return whichIdf; }
 
-        // 5. Check common locations (with globbing)
+        // 6. Check common locations (with globbing)
         const home = process.env.HOME || os.homedir();
         const commonPatterns = [
             // .espressif layout (ESP-IDF tools installer)
@@ -623,7 +689,7 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
             }
         }
 
-        // 6. Still not found — prompt the user
+        // 7. Still not found — prompt the user
         const action = await vscode.window.showErrorMessage(
             'ESP-IDF not found. The IDF_PATH environment variable is not set and no installation was auto-detected.',
             'Set IDF Path...', 'Run export.sh first', 'Help'
@@ -746,16 +812,8 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
             env.IDF_TARGET = target;
         }
 
-        // Try to find .espressif tools directory
-        const config = vscode.workspace.getConfiguration();
-        let toolsPath = config.get<string>('espBoardToolbar.idfToolsPath');
-        if (!toolsPath) {
-            const home = process.env.HOME || os.homedir();
-            const candidate = path.join(home, '.espressif');
-            if (fs.existsSync(candidate)) {
-                toolsPath = candidate;
-            }
-        }
+        // Locate the ESP-IDF tools directory (setting → local env → sibling tools/ → ~/.espressif)
+        const toolsPath = this.getToolsPath(idfPath);
         if (toolsPath) {
             env.IDF_TOOLS_PATH = toolsPath;
 
