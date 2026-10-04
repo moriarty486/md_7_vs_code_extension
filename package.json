@@ -1,0 +1,325 @@
+{
+  "name": "esp-board-toolbar",
+  "displayName": "ESP Board Toolbar",
+  "description": "Build, Flash, and Monitor ESP32 boards from a bottom toolbar panel",
+  "version": "1.0.5",
+  "publisher": "steve",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moriarty486/esp-board-toolbar.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:esp-board-toolbar.boardsView"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "esp-board-toolbar",
+          "title": "ESP Board Toolbar",
+          "icon": "icon.png"
+        }
+      ],
+      "panel": [
+        {
+          "id": "esp-board-toolbar",
+          "title": "ESP Board Toolbar",
+          "icon": "icon.png"
+        }
+      ]
+    },
+    "views": {
+      "esp-board-toolbar": [
+        {
+          "id": "esp-board-toolbar.boardsView",
+          "name": "Boards",
+          "type": "tree",
+          "icon": "circuit-board"
+        },
+        {
+          "id": "esp-board-toolbar.terminalView",
+          "name": "Terminals",
+          "type": "tree",
+          "icon": "terminal"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "esp-board-toolbar.build",
+        "title": "Build",
+        "icon": "gear"
+      },
+      {
+        "command": "esp-board-toolbar.flash",
+        "title": "Flash",
+        "icon": "zap"
+      },
+      {
+        "command": "esp-board-toolbar.monitor",
+        "title": "Monitor",
+        "icon": "output"
+      },
+      {
+        "command": "esp-board-toolbar.clean",
+        "title": "Clean",
+        "icon": "trash"
+      },
+      {
+        "command": "esp-board-toolbar.buildFlashMonitor",
+        "title": "Build, Flash & Monitor",
+        "icon": "play-circle"
+      },
+      {
+        "command": "esp-board-toolbar.selectSerialPort",
+        "title": "Select Serial Port",
+        "icon": "plug"
+      },
+      {
+        "command": "esp-board-toolbar.autoDetectPort",
+        "title": "Auto-Detect Serial Port",
+        "icon": "search"
+      },
+      {
+        "command": "esp-board-toolbar.configureWorkspace",
+        "title": "⚙️ Configure"
+      },
+      {
+        "command": "esp-board-toolbar.selectBoardFolder",
+        "title": "Select Board Project Folder",
+        "icon": "folder-opened"
+      },
+      {
+        "command": "esp-board-toolbar.openBoardSettings",
+        "title": "Board Settings",
+        "icon": "settings"
+      },
+      {
+        "command": "esp-board-toolbar.clearTerminal",
+        "title": "Clear Terminal Output",
+        "icon": "clear-all"
+      },
+      {
+        "command": "esp-board-toolbar.refreshBoards",
+        "title": "🔄 Refresh"
+      },
+      {
+        "command": "esp-board-toolbar.showPanel",
+        "title": "Show ESP Board Toolbar",
+        "icon": "circuit-board"
+      },
+      {
+        "command": "esp-board-toolbar.stopMonitor",
+        "title": "Stop Monitor",
+        "icon": "debug-stop"
+      },
+      {
+        "command": "esp-board-toolbar.stopAllMonitors",
+        "title": "Stop All Monitors",
+        "icon": "debug-disconnect"
+      },
+      {
+        "command": "esp-board-toolbar.focusTerminal",
+        "title": "Focus Terminal",
+        "icon": "terminal"
+      },
+      {
+        "command": "esp-board-toolbar.closeTerminal",
+        "title": "Close Terminal",
+        "icon": "close"
+      },
+      {
+        "command": "esp-board-toolbar.monitorAll",
+        "title": "📟 Monitor All"
+      },
+      {
+        "command": "esp-board-toolbar.buildFlashMonitorAll",
+        "title": "▶️ Build+Flash All"
+      },
+      {
+        "command": "esp-board-toolbar.initTerminal",
+        "title": "Start Terminal for Board",
+        "icon": "play"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "esp-board-toolbar.refreshBoards",
+          "when": "view == esp-board-toolbar.boardsView",
+          "group": "navigation"
+        },
+        {
+          "command": "esp-board-toolbar.configureWorkspace",
+          "when": "view == esp-board-toolbar.boardsView",
+          "group": "navigation"
+        },
+        {
+          "command": "esp-board-toolbar.monitorAll",
+          "when": "view == esp-board-toolbar.boardsView",
+          "group": "navigation"
+        },
+        {
+          "command": "esp-board-toolbar.buildFlashMonitorAll",
+          "when": "view == esp-board-toolbar.boardsView",
+          "group": "navigation"
+        },
+        {
+          "command": "esp-board-toolbar.refreshBoards",
+          "when": "view == esp-board-toolbar.terminalView",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "esp-board-toolbar.build",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@1"
+        },
+        {
+          "command": "esp-board-toolbar.flash",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@2"
+        },
+        {
+          "command": "esp-board-toolbar.monitor",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@3"
+        },
+        {
+          "command": "esp-board-toolbar.buildFlashMonitor",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@4"
+        },
+        {
+          "command": "esp-board-toolbar.clean",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@5"
+        },
+        {
+          "command": "esp-board-toolbar.stopMonitor",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@6"
+        },
+        {
+          "command": "esp-board-toolbar.selectSerialPort",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@7"
+        },
+        {
+          "command": "esp-board-toolbar.selectBoardFolder",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@8"
+        },
+        {
+          "command": "esp-board-toolbar.openBoardSettings",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@9"
+        },
+        {
+          "command": "esp-board-toolbar.monitorAll",
+          "when": "view == esp-board-toolbar.boardsView && viewItem == board",
+          "group": "boardActions@0"
+        },
+        {
+          "command": "esp-board-toolbar.focusTerminal",
+          "when": "view == esp-board-toolbar.terminalView && viewItem == terminalActive",
+          "group": "terminalActions@1"
+        },
+        {
+          "command": "esp-board-toolbar.closeTerminal",
+          "when": "view == esp-board-toolbar.terminalView && viewItem == terminalActive",
+          "group": "terminalActions@2"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "esp-board-toolbar.boardsView",
+        "contents": "$(circuit-board) **ESP Board Toolbar**\n\n[Auto-Configure Workspace](command:esp-board-toolbar.configureWorkspace) — auto-detect your ESP-IDF projects and assign them to Boards A/B/C.\n\nOr right-click a board to set its project folder and serial port manually."
+      },
+      {
+        "view": "esp-board-toolbar.terminalView",
+        "contents": "$(terminal) VS Code terminals for each board appear here.\n\nRun **Build**, **Flash**, or **Monitor** from the Boards tab to create terminals. You can split, drag, and arrange them in the terminal panel.\n\n[Auto-Configure Workspace](command:esp-board-toolbar.configureWorkspace) to get started."
+      }
+    ],
+    "configuration": {
+      "title": "ESP Board Toolbar",
+      "properties": {
+        "espBoardToolbar.boards": {
+          "type": "array",
+          "default": [
+            {
+              "id": "A",
+              "name": "Board A (lvgl_test)",
+              "projectPath": "",
+              "port": "",
+              "target": "esp32s3",
+              "baudRate": 460800
+            },
+            {
+              "id": "B",
+              "name": "Board B (esp_stock_idf_foc)",
+              "projectPath": "",
+              "port": "",
+              "target": "esp32",
+              "baudRate": 460800
+            },
+            {
+              "id": "C",
+              "name": "Board C (ml_synth_sampler)",
+              "projectPath": "",
+              "port": "",
+              "target": "esp32s3",
+              "baudRate": 460800
+            }
+          ],
+          "description": "Board configurations with project paths and serial ports"
+        },
+        "espBoardToolbar.idfPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to ESP-IDF installation (auto-detected if empty)"
+        },
+        "espBoardToolbar.idfToolsPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to ESP-IDF tools (.espressif)"
+        },
+        "espBoardToolbar.pythonPath": {
+          "type": "string",
+          "default": "python3",
+          "description": "Python interpreter path for idf.py"
+        },
+        "espBoardToolbar.autoDetectPorts": {
+          "type": "boolean",
+          "default": true,
+          "description": "Auto-detect serial ports on startup"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.3.3"
+  },
+  "dependencies": {
+    "serialport": "^12.0.0"
+  }
+}
