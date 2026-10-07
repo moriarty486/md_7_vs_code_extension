@@ -264,7 +264,8 @@
               "projectPath": "",
               "port": "",
               "target": "esp32s3",
-              "baudRate": 460800
+              "baudRate": 115200,
+              "flashBaudRate": 460800
             },
             {
               "id": "B",
@@ -272,7 +273,8 @@
               "projectPath": "",
               "port": "",
               "target": "esp32",
-              "baudRate": 460800
+              "baudRate": 115200,
+              "flashBaudRate": 460800
             },
             {
               "id": "C",
@@ -280,7 +282,8 @@
               "projectPath": "",
               "port": "",
               "target": "esp32s3",
-              "baudRate": 460800
+              "baudRate": 115200,
+              "flashBaudRate": 460800
             }
           ],
           "description": "Board configurations with project paths and serial ports"

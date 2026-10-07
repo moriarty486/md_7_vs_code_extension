@@ -381,8 +381,8 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
                 if (content.includes('idf.py') || content.includes('IDF_PATH') || content.includes('project.cmake') || content.includes('esp-idf')) {
                     // Detect target and baud rate from sdkconfig
                     let target = 'esp32';
-                    let baudRate = 460800;
-                    let flashBaudRate = 460800;
+                    let baudRate = 115200;      // monitor baud: must match firmware console baud
+                    let flashBaudRate = 460800; // flash baud can be high
                     const sdkconfigPath = path.join(folder.uri.fsPath, 'sdkconfig');
                     if (fs.existsSync(sdkconfigPath)) {
                         const sdkconfig = fs.readFileSync(sdkconfigPath, 'utf-8');
