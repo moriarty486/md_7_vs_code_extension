@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { TerminalManager } from './terminalManager';
+import { resolveFlashPort } from './md7Ports';
 
 export interface BoardConfig {
     id: string;
@@ -103,6 +104,45 @@ export class BoardManager {
         return this.getBoards().find(b => b.id === boardId);
     }
 
+    /**
+     * Resolve the port esptool should use for this board.
+     *
+     * Board A normally runs USB MIDI on its Power In port, which hides the
+     * USB-Serial-JTAG console esptool needs.  The firmware exposes a CDC
+     * control console beside MIDI; sending `umd0` there releases Power In
+     * and the console port appears — no need to switch Settings → Developer
+     * → Debug Mode first.  A changed port is saved back to the board config.
+     */
+    private async ensureFlashPort(
+        boardId: string,
+        terminalManager: TerminalManager,
+        quiet = false
+    ): Promise<string | undefined> {
+        const board = this.getBoard(boardId);
+        if (!board) { return undefined; }
+        const isBoardA = boardId.toUpperCase() === 'A';
+        const result = await resolveFlashPort({
+            configuredPort: board.port,
+            wakeWithUmd0: isBoardA,
+            log: msg => terminalManager.append(boardId, `\n${msg}\n`),
+        });
+        if (result.port) {
+            if (result.changed) {
+                await this.updateBoard(boardId, { port: result.port });
+                terminalManager.append(boardId, `Board ${boardId}: port set to ${result.port}\n`);
+            }
+            return result.port;
+        }
+        if (!quiet) {
+            vscode.window.showErrorMessage(
+                isBoardA
+                    ? `Board ${boardId}: Power In is not reachable over USB. Check the USB-C cable (or enable Settings → Developer → Debug Mode on the MD-7 to use its console port directly).`
+                    : `Board ${boardId}: serial port ${board.port || '(not set)'} is not available.`
+            );
+        }
+        return undefined;
+    }
+
     // ── Build / Flash / Monitor Operations (VS Code built-in terminals) ──
 
     async build(context: vscode.ExtensionContext, boardId: string, terminalManager: TerminalManager): Promise<void> {
@@ -152,12 +192,17 @@ export class BoardManager {
         this.stopMonitor(boardId, terminalManager);
         await new Promise(r => setTimeout(r, 1500));
 
+        // Board A may still be running USB MIDI on Power In: release it now
+        // (umd0 on the CDC control console) so the console port is present.
+        const flashPort = await this.ensureFlashPort(boardId, terminalManager);
+        if (!flashPort) { return; }
+
         const b = this.getBoard(boardId)!;
         const env = this.buildIdfEnv(idfPath, b.target);
         const pythonPath = this.getPythonPath();
         const flashBaud = b.flashBaudRate || b.baudRate;
         this.runWithTempScript(boardId, b.projectPath, env,
-            `${this.quote(pythonPath)} ${this.quote(path.join(idfPath, 'tools', 'idf.py'))} flash -p ${b.port} -b ${flashBaud}`,
+            `${this.quote(pythonPath)} ${this.quote(path.join(idfPath, 'tools', 'idf.py'))} flash -p ${flashPort} -b ${flashBaud}`,
             terminalManager, `FLASH ${b.name}`);
     }
 
@@ -173,14 +218,31 @@ export class BoardManager {
         this.stopMonitor(boardId, terminalManager);
         await new Promise(r => setTimeout(r, 1500));
 
+        // Board A: release USB MIDI on Power In (umd0) so the USB-Serial-JTAG
+        // console is the monitor port — same mechanism as Flash.
+        const port = await this.ensureFlashPort(boardId, terminalManager);
+        if (!port) { return; }
+        const isBoardA = boardId.toUpperCase() === 'A';
+
         const env = this.buildIdfEnv(idfPath, board.target);
         const pythonPath = this.getPythonPath();
-        const idfPy = this.quote(path.join(idfPath, 'tools', 'idf.py'));
+
+        // --no-reset keeps the firmware's MIDI hold alive: a reset clears it
+        // and USB MIDI would take the port back 10 s after boot.
+        const monitorCmd = this.monitorShellCommand(pythonPath, idfPath, port, board.baudRate, isBoardA);
+        let commands = monitorCmd;
+        if (isBoardA) {
+            const consoleTool = `${this.quote(pythonPath)} ${this.quote(this.md7ConsoleScriptPath())}`;
+            commands = [
+                `${consoleTool} send ${this.quote(port)} umd0 || true`,
+                `${monitorCmd} || true`,
+                `${consoleTool} send ${this.quote(port)} umd1 || true`,
+            ].join('\n');
+        }
 
         // Write env + monitor command to temp script, then wrap with `script` for TTY
-        this.runWithTempScript(boardId, board.projectPath, env,
-            `script -q /dev/null /bin/zsh -c '${this.quote(pythonPath)} ${this.quote(path.join(idfPath, 'tools', 'idf.py'))} monitor -p ${board.port} -b ${board.baudRate}'`,
-            terminalManager, `MONITOR ${board.name} (${board.port} @ ${board.baudRate})`);
+        this.runWithTempScript(boardId, board.projectPath, env, commands,
+            terminalManager, `MONITOR ${board.name} (${port} @ ${board.baudRate})`);
     }
 
     async buildFlashMonitor(context: vscode.ExtensionContext, boardId: string, terminalManager: TerminalManager): Promise<void> {
@@ -210,11 +272,24 @@ export class BoardManager {
         this.stopMonitor(boardId, terminalManager);
         await new Promise(r => setTimeout(r, 1500));
 
+        // Board A may still be running USB MIDI on Power In: release it now
+        // (umd0 on the CDC control console) so the console port is present.
+        const flashPort = await this.ensureFlashPort(boardId, terminalManager);
+        if (!flashPort) { return; }
+
         const env = this.buildIdfEnv(idfPath, b.target);
         const pythonPath = this.getPythonPath();
         const idfPy = this.quote(path.join(idfPath, 'tools', 'idf.py'));
+        const isBoardA = boardId.toUpperCase() === 'A';
+        const monitorCmd = this.monitorShellCommand(pythonPath, idfPath, flashPort, b.baudRate, isBoardA);
+        // After the flash reset Board A boots with MIDI auto-start (~10 s).
+        // Hold it off on the console before monitoring; restore it afterwards.
+        const consoleTool = `${this.quote(pythonPath)} ${this.quote(this.md7ConsoleScriptPath())}`;
+        const boardAConsole = isBoardA
+            ? `${consoleTool} hold ${this.quote(flashPort)} || true\n${monitorCmd}\n${consoleTool} send ${this.quote(flashPort)} umd1 || true`
+            : monitorCmd;
 
-        terminalManager.append(boardId, `\n=== BUILD + FLASH + MONITOR ${b.name} ===\nTarget: ${b.target} | Port: ${b.port}\n\n`);
+        terminalManager.append(boardId, `\n=== BUILD + FLASH + MONITOR ${b.name} ===\nTarget: ${b.target} | Port: ${flashPort}\n\n`);
 
         // Write to temp script to avoid terminal echo corruption on long commands
         const scriptPath = path.join(b.projectPath, '.esp_toolbar_build.sh');
@@ -223,8 +298,8 @@ set -e
 ${this.envExports(env)}
 echo "=== Build+Flash+Monitor ${b.name} ==="
 ${pythonPath} ${idfPy} build
-${pythonPath} ${idfPy} flash -p ${b.port} -b ${b.flashBaudRate || b.baudRate}
-script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}; export IDF_PATH=${this.escapeShell(idfPath)}; export IDF_TOOLS_PATH=${this.escapeShell(env.IDF_TOOLS_PATH || '')}; export IDF_PYTHON_ENV_PATH=${this.escapeShell(env.IDF_PYTHON_ENV_PATH || '')}; ${pythonPath} ${idfPy} monitor -p ${b.port} -b ${b.baudRate}'
+${pythonPath} ${idfPy} flash -p ${flashPort} -b ${b.flashBaudRate || b.baudRate}
+${boardAConsole}
 `;
         fs.writeFileSync(scriptPath, scriptContent, { mode: 0o755 });
 
@@ -273,12 +348,23 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
         await new Promise(r => setTimeout(r, 2000)); // wait for monitors to exit
 
         const pythonPath = this.getPythonPath();
-        const idfPy = this.quote(path.join(idfPath, 'tools', 'idf.py'));
 
         for (let i = 0; i < boards.length; i++) {
             const board = boards[i];
+            const isBoardA = board.id.toUpperCase() === 'A';
+            // Board A: wake the USB-Serial-JTAG console from USB MIDI (umd0)
+            // and restore MIDI (umd1) when the monitor exits.
+            if (isBoardA) {
+                const resolved = await this.ensureFlashPort(board.id, terminalManager, true);
+                if (resolved) { board.port = resolved; }
+            }
             const env = this.buildIdfEnv(idfPath, board.target);
-            const monCmd = `${this.envExports(env)}; script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}; export IDF_PATH=${this.escapeShell(idfPath)}; export IDF_TOOLS_PATH=${this.escapeShell(env.IDF_TOOLS_PATH || '')}; export IDF_PYTHON_ENV_PATH=${this.escapeShell(env.IDF_PYTHON_ENV_PATH || '')}; ${pythonPath} ${idfPy} monitor -p ${board.port} -b ${board.baudRate}'`;
+            const monitorCmd = this.monitorShellCommand(pythonPath, idfPath, board.port, board.baudRate, isBoardA);
+            let monCmd = `${this.envExports(env)}; ${monitorCmd}`;
+            if (isBoardA) {
+                const consoleTool = `${this.quote(pythonPath)} ${this.quote(this.md7ConsoleScriptPath())}`;
+                monCmd = `${this.envExports(env)}; ${consoleTool} send ${this.quote(board.port)} umd0 || true; ${monitorCmd} || true; ${consoleTool} send ${this.quote(board.port)} umd1 || true`;
+            }
 
             // Reuse existing terminal or create new one
             const terminal = this.getOrCreateTerminal(board.id, board.projectPath, env);
@@ -319,7 +405,16 @@ script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}
 
         for (let i = 0; i < boards.length; i++) {
             const board = boards[i];
+            // Release Board A from USB MIDI if needed (no-op for B/C).
+            const resolvedPort = await this.ensureFlashPort(board.id, terminalManager, true);
+            if (resolvedPort) { board.port = resolvedPort; }
             const env = this.buildIdfEnv(idfPath, board.target);
+            const isBoardA = board.id.toUpperCase() === 'A';
+            const monitorCmd = this.monitorShellCommand(pythonPath, idfPath, board.port, board.baudRate, isBoardA);
+            const consoleTool = `${this.quote(pythonPath)} ${this.quote(this.md7ConsoleScriptPath())}`;
+            const boardAConsole = isBoardA
+                ? `${consoleTool} hold ${this.quote(board.port)} || true\n${monitorCmd}\n${consoleTool} send ${this.quote(board.port)} umd1 || true`
+                : monitorCmd;
 
             terminalManager.append(board.id, `\n=== BUILD + FLASH + MONITOR ${board.name} ===\nTarget: ${board.target} | Port: ${board.port}\n\n`);
 
@@ -330,7 +425,7 @@ ${this.envExports(env)}
 echo "=== Build+Flash+Monitor ${board.name} ==="
 ${pythonPath} ${idfPy} build
 ${pythonPath} ${idfPy} flash -p ${board.port} -b ${board.flashBaudRate || board.baudRate}
-script -q /dev/null /bin/zsh -c 'export PATH=${this.escapeShell(env.PATH || '')}; export IDF_PATH=${this.escapeShell(idfPath)}; export IDF_TOOLS_PATH=${this.escapeShell(env.IDF_TOOLS_PATH || '')}; export IDF_PYTHON_ENV_PATH=${this.escapeShell(env.IDF_PYTHON_ENV_PATH || '')}; ${pythonPath} ${idfPy} monitor -p ${board.port} -b ${board.baudRate}'
+${boardAConsole}
 `;
             fs.writeFileSync(scriptPath, scriptContent, { mode: 0o755 });
 
@@ -944,6 +1039,23 @@ ${commands}
     /** Wrap a path in single quotes for shell safety */
     private quote(s: string): string {
         return `'${s.replace(/'/g, "'\\''")}'`;
+    }
+
+    /** Python helper that sends umd0/umd1 on an MD-7 console port. */
+    private md7ConsoleScriptPath(): string {
+        return path.join(__dirname, '..', 'scripts', 'md7_console.py');
+    }
+
+    /**
+     * `idf.py monitor` wrapped in `script` so it gets a TTY.
+     * Board A runs with --no-reset: a reset would clear the firmware's MIDI
+     * hold set by `umd0`, and USB MIDI would reclaim the console port ~10 s
+     * after boot.
+     */
+    private monitorShellCommand(pythonPath: string, idfPath: string, port: string, baudRate: number, noReset: boolean): string {
+        const idfPy = path.join(idfPath, 'tools', 'idf.py');
+        const inner = `"${pythonPath}" "${idfPy}" monitor${noReset ? ' --no-reset' : ''} -p "${port}" -b ${baudRate}`;
+        return `script -q /dev/null /bin/zsh -c '${this.escapeShell(inner)}'`;
     }
 
     /** Escape a value for use inside single-quoted shell strings */

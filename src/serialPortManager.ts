@@ -1,21 +1,32 @@
 import * as vscode from 'vscode';
 import * as child_process from 'child_process';
 import { BoardManager } from './boardManager';
+import { listMd7Ports } from './md7Ports';
+
+export interface SerialPortEntry {
+    path: string;
+    manufacturer?: string;
+    serialNumber?: string;
+    vendorId?: string;
+    productId?: string;
+}
 
 export class SerialPortManager {
     /**
      * List available serial ports on the system.
      */
-    async listPorts(): Promise<{ path: string; manufacturer?: string; serialNumber?: string }[]> {
+    async listPorts(): Promise<SerialPortEntry[]> {
         try {
-            // Try using serialport library first
-            const SerialPort = await this.tryRequireSerialPort();
-            if (SerialPort) {
-                const ports = await SerialPort.list();
-                return ports.map((p: any) => ({
+            // serialport's metadata (VID/PID/serial) is what tells an MD-7
+            // Power In control port from its USB-Serial-JTAG console.
+            const ports = await listMd7Ports();
+            if (ports.length > 0) {
+                return ports.map(p => ({
                     path: p.path,
-                    manufacturer: p.manufacturer || undefined,
-                    serialNumber: p.serialNumber || undefined
+                    manufacturer: p.manufacturer,
+                    serialNumber: p.serialNumber,
+                    vendorId: p.vendorId,
+                    productId: p.productId,
                 }));
             }
         } catch {
@@ -26,8 +37,8 @@ export class SerialPortManager {
         return this.listPortsFallback();
     }
 
-    private listPortsFallback(): { path: string; manufacturer?: string }[] {
-        const ports: { path: string; manufacturer?: string }[] = [];
+    private listPortsFallback(): SerialPortEntry[] {
+        const ports: SerialPortEntry[] = [];
 
         try {
             if (process.platform === 'darwin') {
@@ -145,7 +156,8 @@ export class SerialPortManager {
 
         const items = ports.map(p => ({
             label: p.path,
-            description: p.manufacturer || '',
+            description: [p.manufacturer, p.vendorId && p.productId ? `${p.vendorId}:${p.productId}` : '']
+                .filter(Boolean).join(' · '),
             detail: p.serialNumber || '',
             portPath: p.path
         }));
@@ -171,14 +183,6 @@ export class SerialPortManager {
             vscode.window.showInformationMessage(
                 `Board ${boardId}: Port set to ${selected.portPath}`
             );
-        }
-    }
-
-    private async tryRequireSerialPort(): Promise<any> {
-        try {
-            return await import('serialport');
-        } catch {
-            return null;
         }
     }
 }
